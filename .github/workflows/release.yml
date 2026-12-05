@@ -22,7 +22,7 @@ jobs:
       - run: npm run dist
       - name: Create SHA-256 file
         shell: powershell
-        run: (Get-FileHash release/ST Download Manager-Setup.exe -Algorithm SHA256).Hash.ToLower() + '  ST Download Manager-Setup.exe' | Set-Content release/SHA256SUMS.txt
+        run: (Get-FileHash "release/ST Download Manager-Setup.exe" -Algorithm SHA256).Hash.ToLower() + '  ST Download Manager-Setup.exe' | Set-Content release/SHA256SUMS.txt
       - uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
         with:
