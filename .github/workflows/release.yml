@@ -16,6 +16,8 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
+      - name: Ensure Electron Binary is Downloaded
+        run: node node_modules/electron/install.js
       - run: npm test
       - run: npm run dist
       - name: Create SHA-256 file
