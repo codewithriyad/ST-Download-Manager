@@ -1,5 +1,6 @@
 import http from 'node:http';
 import https from 'node:https';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export function validUrl(value) {
   if (typeof value !== 'string' || value.length > 16384) throw new Error('Invalid download URL.');
@@ -46,34 +47,24 @@ export async function request(url, { method = 'GET', headers = {}, signal, redir
 }
 
 export async function probe(url, headers, signal) {
-  let response = null;
-  let headStatus = null;
-  let headHasMetadata = false;
-
-  // HEAD মেথড স্টল হতে পারে তাই ৫ সেকেন্ডের অভ্যন্তরীণ টাইমআউট ব্যবহার করা হলো
-  try {
-    const headCtrl = new AbortController();
-    const onParentAbort = () => headCtrl.abort();
-    if (signal) signal.addEventListener('abort', onParentAbort, { once: true });
-    const timer = setTimeout(() => headCtrl.abort(), 5000);
-
-    response = await request(url, { method: 'HEAD', headers, signal: headCtrl.signal });
-    clearTimeout(timer);
-    if (signal) signal.removeEventListener('abort', onParentAbort);
-
-    headStatus = response.statusCode;
-    headHasMetadata = !!(response.headers['content-length'] || response.headers['content-range'] ||
-      response.headers['accept-ranges'] === 'bytes');
-  } catch (err) {
-    // HEAD ফেইল বা টাইমআউট হলে সরাসরি Ranged GET-এ চলে যাবে
-    response = null;
-  }
-
-  if (!response || ![200, 206].includes(response.statusCode) || !headHasMetadata) {
-    if (response) response.resume();
-    response = await request(url, { headers: { ...headers, Range: 'bytes=0-0' }, signal });
+  let response = await requestWithRetry(url, { method: 'HEAD', headers, signal });
+  const headStatus = response.statusCode;
+  const headInfo = { status: response.statusCode, headers: response.headers, url: response.finalUrl };
+  // Some download endpoints (including Google Drive) report a misleading
+  // zero length for HEAD while returning the real file to GET. Probe those
+  // endpoints with a bounded range request before treating the file as empty.
+  const headLength = Number(response.headers['content-length']);
+  const headReportsEmpty = Number.isSafeInteger(headLength) && headLength === 0;
+  const headHasMetadata = !headReportsEmpty && (response.headers['content-length'] ||
+    response.headers['content-range'] || response.headers['accept-ranges'] === 'bytes');
+  if (![200, 206].includes(response.statusCode) || !headHasMetadata) {
+    response.resume();
+    response = await requestWithRetry(url, { headers: { ...headers, Range: 'bytes=0-0' }, signal });
     if (response.statusCode < 200 || response.statusCode >= 300) {
+      const confirmedEmpty = [200, 206].includes(headStatus) && headReportsEmpty && response.statusCode === 416 &&
+        /^bytes \*\/0$/.test(response.headers['content-range'] || '');
       response.destroy();
+      if (confirmedEmpty) return probeInfo(headInfo, false);
       const status = headStatus >= 400 ? headStatus : response.statusCode;
       throw new Error(`Server returned HTTP ${status}.`);
     }
@@ -81,10 +72,14 @@ export async function probe(url, headers, signal) {
   const info = { status: response.statusCode, headers: response.headers, url: response.finalUrl };
   response.destroy();
   if (info.status < 200 || info.status >= 300) throw new Error(`Server returned HTTP ${info.status}.`);
+  return probeInfo(info);
+}
+
+function probeInfo(info, ranges = info.headers['accept-ranges'] === 'bytes' || info.status === 206) {
   const range = /^bytes \d+-\d+\/(\d+)$/.exec(info.headers['content-range'] || '');
   const total = range ? Number(range[1]) : Number(info.headers['content-length']);
   return { ...info, total: Number.isSafeInteger(total) && total >= 0 ? total : null,
-    ranges: info.headers['accept-ranges'] === 'bytes' || info.status === 206,
+    ranges,
     validator: info.headers.etag && !info.headers.etag.startsWith('W/') ? info.headers.etag : info.headers['last-modified'] || null };
 }
 
@@ -97,3 +92,20 @@ export function retryAfter(value, now = Date.now()) {
   const ms = /^\d+$/.test(value.trim()) ? Number(value.trim()) * 1000 : Date.parse(value) - now;
   return Number.isFinite(ms) ? Math.max(0, ms) : null;
 }
+
+async function requestWithRetry(url, options) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const response = await request(url, options);
+    if (!transientStatus(response.statusCode)) return response;
+
+    const status = response.statusCode;
+    const wait = retryAfter(response.headers['retry-after']);
+    response.destroy();
+    if (wait > 60000) {
+      throw new Error(`The server requested a longer cooldown. Retry after ${Math.ceil(wait / 1000)} seconds.`);
+    }
+    if (attempt === 3) throw new Error(`Server returned HTTP ${status} after 4 probe attempts.`);
+    await delay(wait ?? 250 * 2 ** attempt, undefined, { signal: options.signal });
+  }
+}
+

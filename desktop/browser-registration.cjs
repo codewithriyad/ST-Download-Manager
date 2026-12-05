@@ -10,7 +10,7 @@ const BROWSERS = {
   Brave: { registry: 'BraveSoftware\\Brave-Browser', data: 'BraveSoftware/Brave-Browser/User Data', dataRoot: 'local' },
   // Opera documents that its Windows native host is registered under Chrome.
   Opera: { registry: 'Google\\Chrome', data: 'Opera Software/Opera Stable', dataRoot: 'roaming', rootProfile: true },
-  Firefox: { registry: 'Mozilla', firefox: true }
+  Firefox: { registry: 'Mozilla', data: 'Mozilla/Firefox/Profiles', dataRoot: 'roaming', firefox: true }
 };
 
 function browserSpec(browser) {
@@ -61,7 +61,7 @@ async function registerBrowser({ browser, extensionId }, { dataDirectory, integr
   return { ok: true, manifestPath, extensionPath };
 }
 // Read only extension registrations, never browser history, cookies, or page data.
-async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localAppData = process.env.LOCALAPPDATA, roamingAppData = process.env.APPDATA }, { register = registerBrowser } = {}) {
+async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localAppData = process.env.LOCALAPPDATA, roamingAppData = process.env.APPDATA }, { register = registerBrowser, includeSetupState = false } = {}) {
   const results = [];
   const expected = await fs.realpath(path.join(integrationRoot, 'extension'));
   for (const [browser, spec] of Object.entries(BROWSERS).filter(([,value])=>!value.firefox)) {
@@ -71,12 +71,20 @@ async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localA
     let profiles;
     try { profiles = await fs.readdir(root, { withFileTypes: true }); } catch { continue; }
     if(spec.rootProfile)profiles=[{name:'.',isDirectory:()=>true},...profiles];
-    const ids = new Set();
+    const ids = new Set(), matchedProfiles = new Set(), setupStates = [];
     for (const profile of profiles.filter(p => p.isDirectory() && (p.name==='.'||/^(Default|Profile \d+)$/.test(p.name)))) {
-      for (const file of ['Preferences', 'Secure Preferences']) {
+      const inspected = await require('./browser-extension-state.cjs').readProfile(path.join(root, profile.name));
+      setupStates.push(inspected.state);
         try {
-          const settings = JSON.parse(await fs.readFile(path.join(root, profile.name, file), 'utf8')).extensions?.settings || {};
+          const settings = inspected.settings;
           for (const [id, entry] of Object.entries(settings)) {
+            if (id === require('./extension-store.cjs').EXTENSION_ID) {
+              if (inspected.state === 'connected') {
+                ids.add(id); matchedProfiles.add(profile.name);
+              }
+              continue;
+            }
+            if (require('./browser-extension-state.cjs').disabled(entry)) continue;
             if (!/^[a-p]{32}$/.test(id) || !entry.path || !path.isAbsolute(entry.path)) continue;
             const installed = await fs.realpath(entry.path).catch(() => null);
             let ownExtension=installed?.toLowerCase()===expected.toLowerCase();
@@ -85,15 +93,33 @@ async function connectInstalledBrowsers({ dataDirectory, integrationRoot, localA
               const background=await fs.readFile(path.join(installed,'background.js'),'utf8');
               ownExtension=manifest.name==='ST Download Manager Integration'&&manifest.background?.service_worker==='background.js'&&background.includes("const HOST = 'com.awesome.downloader'");
             }
-            if (ownExtension) ids.add(id);
+            if (ownExtension) { ids.add(id); matchedProfiles.add(profile.name); }
           }
         } catch { /* A running browser can temporarily replace a preference file. */ }
-      }
     }
     if (ids.size) {
       let result;
       for(const extensionId of ids)result=await register({ browser, extensionId }, { dataDirectory, integrationRoot });
-      results.push({ browser, connected: true });
+      results.push({ browser, connected: true, profiles: matchedProfiles.size });
+    } else if (includeSetupState) {
+      const setupState = ['approval', 'disabled', 'removed'].find(value => setupStates.includes(value)) || 'missing';
+      results.push({ browser, connected: false, profiles: 0, setupState });
+    }
+  }
+  const firefoxRoot = roamingAppData && path.join(roamingAppData, BROWSERS.Firefox.data);
+  if (firefoxRoot) {
+    const matchedProfiles = [];
+    let profiles = [];
+    try { profiles = await fs.readdir(firefoxRoot, { withFileTypes: true }); } catch { /* Firefox is not installed or has no profile yet. */ }
+    for (const profile of profiles.filter(entry => entry.isDirectory())) {
+      try {
+        const extensions = JSON.parse(await fs.readFile(path.join(firefoxRoot, profile.name, 'extensions.json'), 'utf8')).addons || [];
+        if (extensions.some(addon => addon.id === 'awesome-downloader@morluto.local' && addon.active !== false && addon.appDisabled !== true)) matchedProfiles.push(profile.name);
+      } catch { /* A running browser can temporarily replace its add-on database. */ }
+    }
+    if (matchedProfiles.length) {
+      await register({ browser: 'Firefox', extensionId: 'awesome-downloader@morluto.local' }, { dataDirectory, integrationRoot });
+      results.push({ browser: 'Firefox', connected: true, profiles: matchedProfiles.length });
     }
   }
   return results;

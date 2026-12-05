@@ -1,12 +1,12 @@
-# Install and use ST Download Manager
+# Install and use Awesome Downloader
 
 ## Download
 
 Windows 10/11, 64-bit Intel/AMD PCs are the intended target. Native ARM builds
-are not provided. This is preview software; YouTube speed and compatibility vary.
+are not provided. YouTube speed and compatibility vary.
 
-Open the project's [Windows preview release](https://github.com/Swap Tech/ST Download Manager/releases/tag/v0.1.0-preview.5)
-and download **ST Download Manager-Setup.exe** from Assets. You do not need a GitHub
+Open the project's [latest release](https://github.com/Ahmadkhattak1/awesome-downloader/releases/latest)
+and download **Awesome-Downloader-Setup.exe** from Assets. You do not need a GitHub
 account, Git, Node.js, or a terminal to install the application. Do not download
 the automatically generated "Source code" archives to install it.
 
@@ -14,23 +14,58 @@ The installer is currently unsigned. Windows may show an unknown-publisher
 warning. Do not disable antivirus or other security protections; check the source
 of your download and the release's SHA-256 checksum before deciding to run it.
 
-Run the installer and follow the wizard. Launch **ST Download Manager** from the
+Run the installer and follow the wizard. Launch **Awesome Downloader** from the
 Start menu. Keep the app installed at its chosen location so browser integration
 can find it.
 
-## Enable video buttons (Chrome / Edge / Brave / Opera)
+## Install the published extension (Chrome / Edge / Brave)
+
+In the installer, leave **Set up Chrome and Edge download buttons** checked to
+request the published extension automatically. Approve Windows' administrator
+permission prompt for browser setup. Declining it still installs the app normally.
+Close and reopen your browser after installation, then accept its extension
+confirmation. The browser decides when to show that confirmation; managed-browser
+policies or an earlier removal of the extension may prevent automatic setup.
+Awesome Downloader never opens a store page automatically on startup.
+When you finish an installation with browser setup selected, the app opens its
+Browser integration window so you can see what still needs your approval.
+
+If a browser says **Enable extension**, it has downloaded the extension but needs
+your approval. Open that browser's **Action required** menu and enable **Awesome
+Downloader Integration**. If the prompt is missing, open its Extensions page and
+enable the extension there. A **Reinstall needed** status means the extension was
+previously removed in that browser profile: click **Reinstall extension** in the
+app, then **Add to Chrome** (or the equivalent button) in the store. Browser
+security prevents the installer from undoing a previous removal automatically.
+
+This requests installation through the browser's external-extension registration,
+not through a force-install policy. You can still disable or remove the extension.
+Chrome and Edge have documented support for this mechanism. Brave currently shares
+Chrome's registration mechanism, but its actual prompt must be verified separately.
+The final app uninstall removes registrations created by these installers once no
+other registered Awesome Downloader installation needs them; Windows requests
+administrator permission for that cleanup too.
+
+To install manually or retry setup, open **Browser integration**, choose
+your browser, and click **Install browser extension**. Confirm the installation
+in that browser. Keep Awesome Downloader running, click **Refresh** in browser
+integration, and refresh the video page. No Developer mode, folder picker, or
+extension ID is needed for this published extension.
+
+## Manual extension setup (Opera / development builds)
 
 The browser extension adds **Download this video** buttons to supported web
 videos. It is included with the installed application; you do not need to download
-a separate ZIP or visit GitHub again. Until our browser-store listing is published,
-add it once to each browser you use:
+a separate ZIP or visit GitHub again. This fallback is for Opera or development
+builds; Chrome, Edge and Brave users should use the published extension above:
 
 1. The app shows **Browser integration** on first launch. You can also open it
    from the toolbar later.
-2. In **ST Download Manager**, click **Copy extension folder path**. This copies
-   the location of the extension that came with the app. It is **not** the folder
-   where your downloaded videos will be saved.
-3. Click the extensions button for **Chrome**, **Edge**, **Brave**, or **Opera** in the app.
+2. Choose the card for **Chrome**, **Edge**, **Brave**, or **Opera**. The card
+   shows whether that browser is installed, needs setup, or is connected.
+3. In that browser's guide, click **Copy path**. This copies the location of the
+   extension that came with the app. It is **not** the folder where your
+   downloaded videos will be saved. Then click **Open Browser extensions**.
    Your browser opens its **Extensions** page. If the button cannot find your
    browser, type `chrome://extensions`, `edge://extensions`,
    `brave://extensions`, or `opera://extensions` in that browser's address bar,
@@ -46,24 +81,24 @@ add it once to each browser you use:
 7. Click **Select Folder** (some versions say **Select**) at the bottom of that
    Windows window. Choose the **extension folder itself**, not a file inside it
    and not its `icons` subfolder.
-8. The browser's Extensions page should now show **ST Download Manager
+8. The browser's Extensions page should now show **Awesome Downloader
    Integration**. Make sure its switch is on. Leave Developer mode on while using
    this unpacked preview extension.
-9. Return to ST Download Manager. The Browser integration panel checks
-   automatically and shows the browser connection message. No extension ID or
-   commands need to be entered.
+9. Return to Awesome Downloader and click **Refresh**. The selected browser's
+   card changes to **Connected** after the extension is found and its local
+   connector is registered. No extension ID or commands need to be entered.
 10. Return to the video website, refresh the page, and play the video briefly.
     Look for **Download this video**, then follow the download steps below.
 
 ### Which folder should I choose?
 
-The exact location for your computer is displayed under **Included browser
-extension folder** in the app. A normal installed copy uses:
+The exact location for your computer is displayed as **Extension folder** in the
+selected browser's guide. A normal installed copy uses:
 
-`C:\Users\YOUR-WINDOWS-USERNAME\.ST Download Manager\BrowserIntegration\extension`
+`C:\Users\YOUR-WINDOWS-USERNAME\.awesome-downloader\BrowserIntegration\extension`
 
 That path is an example; **Copy extension folder path** copies your actual path
-with your own Windows username. **Show extension folder** opens that folder in
+with your own Windows username. **Show folder** opens that folder in
 File Explorer if you want to inspect it. It contains `manifest.json` and an
 `icons` folder. You select the enclosing `extension` folder, not `manifest.json`.
 Do not move or delete this folder after loading it into your browser.
@@ -71,12 +106,12 @@ Do not move or delete this folder after loading it into your browser.
 ### If setup does not work
 
 - **“Manifest file is missing or unreadable”:** Cancel the folder selection and
-  click **Show extension folder** in ST Download Manager. Confirm that the opened
+  click **Show folder** in Awesome Downloader. Confirm that the opened
   folder contains `manifest.json`. Return to the Extensions page, choose **Load
   unpacked**, and select that exact opened `extension` folder—not the app's
   installation folder, Downloads, `manifest.json` itself, or the `icons` folder.
 - **No connection message:** Keep the app running, confirm the extension is
-  switched on in the same browser you set up, then click **Refresh browsers** in
+  switched on in the same browser you set up, then click **Refresh** in
   the app. Reload the extension on the browser's Extensions page and retry.
 - **No video button:** Refresh the video page after setup and start playback.
   Some sites and protected media are not supported.
@@ -85,8 +120,11 @@ Do not move or delete this folder after loading it into your browser.
 
 Only install the extension if you trust this project. Its page/network permissions
 allow it to detect media and hand the selected media session to the desktop app.
-Firefox integration remains a preview and is not yet included in this guided
-Windows setup.
+Firefox is a supported browser option. **Set up Firefox** creates its
+browser-specific folder and opens Firefox's add-on setup page. Choose
+**This Firefox**, then **Load Temporary Add-on**, and select `manifest.json` from
+the folder shown by the app. Firefox removes a temporary add-on when it restarts;
+a signed AMO release is still required for permanent consumer installation.
 
 ## Download a file or video
 
@@ -105,9 +143,13 @@ not supported. Slow YouTube transfers remain a known limitation.
 
 ## Updates and uninstall
 
-Quit the app before installing a newer release. After updating, reload the
-extension on the browser's extensions page and refresh your video tabs.
+Awesome Downloader checks GitHub Releases for updates after startup and every
+six hours. It asks before downloading and again before restarting. Active
+downloads are never restarted automatically; choose **Later** and let them
+finish first. You can also choose **Help → Check for updates** at any time.
+After an extension update, reload your video tabs if their download button is
+missing.
 
 Uninstall through Windows **Settings → Apps**. Remove the browser extension
-separately. Downloads and the `.ST Download Manager` folder in your Windows user
-folder are not automatically deleted. There is no automatic updater yet.
+separately. Downloads and the `.awesome-downloader` folder in your Windows user
+folder are not automatically deleted.
